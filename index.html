@@ -1482,7 +1482,8 @@ function buildColorEditor(){
     </div>
     <div class="field" style="margin-top:14px;"><label>Name</label><input id="ce-name" type="text" value="${escapeHtml(c.name)}"></div>
     <div class="field"><label>Role</label>
-      <select id="ce-role">${ROLES.map(r=>`<option value="${r}" ${r===c.role?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}</select>
+      <select id="ce-role">${ROLES.map(r=>`<option value="${r}" ${r===c.role?'selected':''}>${r[0].toUpperCase()+r.slice(1)}</option>`).join('')}<option value="__custom__" ${!ROLES.includes(c.role)?'selected':''}>Custom…</option></select>
+      <input id="ce-role-custom" type="text" placeholder="Custom role label" value="${escapeHtml(!ROLES.includes(c.role)?c.role:'')}" style="margin-top:6px; ${ROLES.includes(c.role)?'display:none;':''}">
     </div>
     <h3 style="margin-top:18px;">Tints and shades</h3>
     <div class="tints-strip" id="tints-strip">
@@ -1519,7 +1520,24 @@ function buildColorEditor(){
     renderSwatchGrid(document.getElementById('panel-colors'));
   });
   $('#ce-role', panel).addEventListener('change', e => {
-    mutateProfile(prof => { const col = prof.colors.find(cc=>cc.id===colorsState.selectedId); if (col) col.role = e.target.value; });
+    const customInput = $('#ce-role-custom', panel);
+    if (e.target.value === '__custom__'){
+      customInput.style.display = '';
+      customInput.focus();
+      const label = customInput.value.trim();
+      if (label){
+        mutateProfile(prof => { const col = prof.colors.find(cc=>cc.id===colorsState.selectedId); if (col) col.role = label; });
+        renderSwatchGrid(document.getElementById('panel-colors'));
+      }
+    } else {
+      customInput.style.display = 'none';
+      mutateProfile(prof => { const col = prof.colors.find(cc=>cc.id===colorsState.selectedId); if (col) col.role = e.target.value; });
+      renderSwatchGrid(document.getElementById('panel-colors'));
+    }
+  });
+  $('#ce-role-custom', panel).addEventListener('input', e => {
+    const label = e.target.value.trim() || 'custom';
+    mutateProfile(prof => { const col = prof.colors.find(cc=>cc.id===colorsState.selectedId); if (col) col.role = label; }, { coalesceKey:'color-role-custom' });
     renderSwatchGrid(document.getElementById('panel-colors'));
   });
   $('#eyedropper-btn', panel).addEventListener('click', async () => {
