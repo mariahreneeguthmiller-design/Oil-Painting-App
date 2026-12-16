@@ -339,6 +339,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 /* ---------- Confirm dialog ---------- */
 #confirm-modal{position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:300; display:none; align-items:center; justify-content:center;}
 #confirm-modal.open{display:flex;}
+#prompt-modal{position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:300; display:none; align-items:center; justify-content:center;}
+#prompt-modal.open{display:flex;}
+#prompt-input{padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:14px; font-family:inherit;}
 .confirm-dialog{background:var(--card); border-radius:14px; padding:22px; width:min(380px,92vw); box-shadow:var(--shadow);}
 .confirm-dialog .actions{display:flex; justify-content:flex-end; gap:8px; margin-top:16px;}
 
@@ -403,6 +406,17 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     <div class="actions">
       <button class="btn" id="confirm-cancel">Cancel</button>
       <button class="btn danger" id="confirm-ok">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div id="prompt-modal">
+  <div class="confirm-dialog">
+    <h3 id="prompt-title" style="margin:0 0 8px;">Name this</h3>
+    <input id="prompt-input" type="text" style="width:100%; box-sizing:border-box; margin-top:4px;" />
+    <div class="actions">
+      <button class="btn" id="prompt-cancel">Cancel</button>
+      <button class="btn primary" id="prompt-ok">OK</button>
     </div>
   </div>
 </div>
@@ -481,6 +495,27 @@ function confirmDialog(title, body){
     function cleanup(result){ modal.classList.remove('open'); ok.onclick=null; cancel.onclick=null; resolve(result); }
     ok.onclick = () => cleanup(true);
     cancel.onclick = () => cleanup(false);
+  });
+}
+function promptDialog(title, defaultValue){
+  return new Promise(resolve => {
+    $('#prompt-title').textContent = title;
+    const modal = $('#prompt-modal');
+    const input = $('#prompt-input');
+    input.value = defaultValue || '';
+    modal.classList.add('open');
+    requestAnimationFrame(()=>{ input.focus(); input.select(); });
+    const ok = $('#prompt-ok'), cancel = $('#prompt-cancel');
+    function cleanup(result){
+      modal.classList.remove('open'); ok.onclick=null; cancel.onclick=null; input.onkeydown=null;
+      resolve(result);
+    }
+    ok.onclick = () => cleanup(input.value.trim() || null);
+    cancel.onclick = () => cleanup(null);
+    input.onkeydown = (e) => {
+      if (e.key==='Enter'){ e.preventDefault(); cleanup(input.value.trim() || null); }
+      else if (e.key==='Escape'){ e.preventDefault(); cleanup(null); }
+    };
   });
 }
 function fileToDataUrl(file){
@@ -1896,7 +1931,7 @@ async function renderLogos(root){
     if (logo){ logosState.activeLogoId = logo.id; renderActiveTab(); }
   }));
   $('#add-custom-slot', root).addEventListener('click', async () => {
-    const name = prompt('Name this custom slot (e.g. "Pattern" or "Seal"):');
+    const name = await promptDialog('Name this custom slot (e.g. "Pattern" or "Seal"):');
     if (!name) return;
     const input = document.createElement('input'); input.type='file'; input.accept='.png,.jpg,.jpeg,.webp,.svg';
     input.onchange = () => input.files[0] && handleLogoUpload(input.files[0], slugify(name)+'-'+uid().slice(0,5), name);
@@ -2175,7 +2210,7 @@ async function downloadLogoPng(scale){
 }
 async function saveVariation(root){
   const logo = activeLogo();
-  const label = prompt('Name this variation (e.g. "White" or "On Honey"):', 'Variation');
+  const label = await promptDialog('Name this variation (e.g. "White" or "On Honey"):', 'Variation');
   if (!label) return;
   try{
     const imgEl = $('#recolor-img');
@@ -2607,8 +2642,8 @@ function renderMoodboard(root){
   `;
 
   $('#mb-board-picker', root).addEventListener('change', e => { mbState.boardId = e.target.value; mbState.selectedIds=[]; renderActiveTab(); });
-  $('#mb-new-board', root).addEventListener('click', () => {
-    const name = prompt('Name this board:', 'Board ' + (p.moodboard.boards.length+1)); if (!name) return;
+  $('#mb-new-board', root).addEventListener('click', async () => {
+    const name = await promptDialog('Name this board:', 'Board ' + (p.moodboard.boards.length+1)); if (!name) return;
     mutateProfile(prof => { const b = { id: uid(), name, background:'#ffffff', items:[] }; prof.moodboard.boards.push(b); });
     mbState.boardId = getActive().moodboard.boards.at(-1).id;
     renderActiveTab();
@@ -2888,10 +2923,10 @@ function renderMbLayers(root){
       mbState.selectedIds = [row.dataset.id];
       renderMbItems(root); renderMbLayers(root); updateMbOptionsBar(root);
     });
-    row.addEventListener('dblclick', e => {
+    row.addEventListener('dblclick', async e => {
       if (e.target.closest('[data-lact]')) return;
       const item = board.items.find(i=>i.id===row.dataset.id);
-      const name = prompt('Rename layer:', mbItemLabel(item));
+      const name = await promptDialog('Rename layer:', mbItemLabel(item));
       if (name){ mbMutate(brd => { brd.items.find(i=>i.id===item.id).label = name; }); renderActiveTab(); }
     });
     $('[data-lact="hide"]', row).addEventListener('click', e => {
@@ -3117,8 +3152,8 @@ function renderVoice(root){
   });
 
   renderHashtagSets(root);
-  $('#v-hashtagset-add', root).addEventListener('click', () => {
-    const name = prompt('Name this hashtag set:', 'Launch'); if (!name) return;
+  $('#v-hashtagset-add', root).addEventListener('click', async () => {
+    const name = await promptDialog('Name this hashtag set:', 'Launch'); if (!name) return;
     mutateProfile(prof => prof.voice.hashtagSets.push({ id: uid(), name, tags: [] }));
     renderActiveTab();
   });
