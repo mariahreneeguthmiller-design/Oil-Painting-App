@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Brand Kit Studio</title>
+<meta name="claude:search" content="An interactive brand kit builder: manage color palettes with Pantone matching, pick and pair Google Fonts, recolor logos, browse exact social/ad sizes with a quick design canvas, build a layered mood board, write brand voice guidelines, preview mockups, and export a PDF brand guide. Looks like a clean design-tool dashboard with a left sidebar and warm neutral theme, similar to Canva's brand kit or a style-guide generator.">
 <style>
 :root{
   --bg:#FAF8F5; --card:#ffffff; --text:#2B2B2B; --border:#E8E4DE;
@@ -425,14 +426,40 @@ const uid = () => 'id-' + Math.random().toString(36).slice(2,10) + Date.now().to
 const clamp = (v,min,max) => Math.min(max, Math.max(min, v));
 function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTimeout(()=>fn(...a), ms); }; }
 function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-function downloadDataUrl(dataUrl, filename){
-  const a = document.createElement('a'); a.href = dataUrl; a.download = filename;
+// The downloads capability (when this page runs as a Claude artifact, plain
+// anchor-click downloads are blocked by the viewer's sandbox). Resolves to
+// null when unavailable (e.g. opened as a normal local/hosted HTML file),
+// in which case every save falls back to the classic <a download> trick.
+const downloadsCapPromise = (typeof window.claude?.use === 'function')
+  ? window.claude.use('downloads').catch(() => null)
+  : Promise.resolve(null);
+function dataUrlToBlob(dataUrl){
+  const [meta, b64] = dataUrl.split(',');
+  const mime = /data:(.*?);base64/.exec(meta)?.[1] || 'application/octet-stream';
+  const bin = atob(b64);
+  const arr = new Uint8Array(bin.length);
+  for (let i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+function anchorDownload(href, filename){
+  const a = document.createElement('a'); a.href = href; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
 }
-function downloadBlob(blob, filename){
+async function saveFile(blob, filename){
+  const downloads = await downloadsCapPromise;
+  if (downloads){
+    try{ await downloads.save({ filename, data: blob }); return; }
+    catch(e){ console.warn('downloads.save failed, falling back', e); }
+  }
   const url = URL.createObjectURL(blob);
-  downloadDataUrl(url, filename);
+  anchorDownload(url, filename);
   setTimeout(()=>URL.revokeObjectURL(url), 4000);
+}
+function downloadDataUrl(dataUrl, filename){
+  saveFile(dataUrlToBlob(dataUrl), filename);
+}
+function downloadBlob(blob, filename){
+  saveFile(blob, filename);
 }
 function slugify(s){ return String(s||'brand').toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'') || 'brand'; }
 function toast(msg){
@@ -3534,7 +3561,7 @@ async function generateBrandGuidePdf(){
     footer();
   }
   if (pageCount === 0){ toast('Select at least one section'); return; }
-  doc.save(`${slugify(p.name)}-brand-guide.pdf`);
+  await saveFile(doc.output('blob'), `${slugify(p.name)}-brand-guide.pdf`);
   toast('Brand guide PDF downloaded');
 }
 
