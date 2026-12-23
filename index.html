@@ -1000,6 +1000,7 @@ function mutateProfile(mutateFn, opts={}){
   scheduleSave();
   updateUndoRedoButtons();
   applyBrandPreview();
+  applyBrandNameFont();
 }
 function undo(){
   const profile = getActive(); if (!profile) return;
@@ -1134,6 +1135,21 @@ function renderTopbar(){
   const nameInput = $('#brand-name-input');
   if (document.activeElement !== nameInput) nameInput.value = profile.name;
   renderBrandMenu();
+  applyBrandNameFont();
+}
+let brandNameFontToken = 0;
+async function applyBrandNameFont(){
+  const profile = getActive();
+  const nameInput = $('#brand-name-input');
+  if (!profile || !nameInput) return;
+  const slot = profile.fonts.heading;
+  const token = ++brandNameFontToken;
+  await ensureFontLoaded(slot);
+  if (token !== brandNameFontToken) return; // a newer call superseded this one
+  nameInput.style.fontFamily = fontFamilyCss(slot);
+  nameInput.style.fontWeight = slot.weight;
+  nameInput.style.letterSpacing = slot.letterSpacing + 'px';
+  nameInput.style.textTransform = slot.uppercase ? 'uppercase' : 'none';
 }
 function renderBrandMenu(){
   const menu = $('#brand-menu');
