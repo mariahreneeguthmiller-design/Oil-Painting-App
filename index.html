@@ -85,8 +85,10 @@ nav#tabnav button .icon{font-size:16px; width:20px; text-align:center;}
 }
 .icon-btn:hover{background:var(--bg);}
 .icon-btn:disabled{opacity:.35; cursor:default;}
+#brand-preview-toggle.active{background:#C8A27A; border-color:#C8A27A; color:#fff;}
 
-#content{flex:1; overflow-y:auto; padding:28px 32px 80px;}
+#content{flex:1; overflow-y:auto; padding:28px 32px 80px; transition:background-color .25s ease, color .25s ease;}
+#content.brand-themed{background:var(--bg); color:var(--text);}
 .tab-panel{display:none; max-width:1180px; margin:0 auto; animation:fadein .15s ease;}
 .tab-panel.active{display:block;}
 @keyframes fadein{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:translateY(0);}}
@@ -373,6 +375,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <div class="topbar-actions">
         <button id="undo-btn" class="icon-btn tooltip" data-tip="Undo (Ctrl+Z)">↶</button>
         <button id="redo-btn" class="icon-btn tooltip" data-tip="Redo (Shift+Ctrl+Z)">↷</button>
+        <button id="brand-preview-toggle" class="icon-btn tooltip" data-tip="Preview this brand's colors while you edit">🖌</button>
         <button id="dark-toggle" class="icon-btn tooltip" data-tip="Toggle dark mode">🌙</button>
         <button id="shortcuts-btn" class="icon-btn tooltip" data-tip="Keyboard shortcuts (?)">?</button>
       </div>
@@ -894,6 +897,7 @@ function defaultFontSlot(family, cat){
 function newProfile(name){
   return {
     id: uid(), name: name || 'New brand', updatedAt: new Date().toISOString(),
+    previewTheme: false,
     info: { tagline:'', description:'', website:'', social:'', email:'' },
     colors: [],
     fonts: { heading: defaultFontSlot('Playfair Display','Serif'), body: defaultFontSlot('Inter','Sans serif'),
@@ -995,6 +999,7 @@ function mutateProfile(mutateFn, opts={}){
   lastCommit = { key: coalesceKey, time: now, profileId: profile.id };
   scheduleSave();
   updateUndoRedoButtons();
+  applyBrandPreview();
 }
 function undo(){
   const profile = getActive(); if (!profile) return;
@@ -1119,6 +1124,7 @@ function renderAll(){
   renderTopbar();
   setActiveTab(activeTabId);
   updateUndoRedoButtons();
+  applyBrandPreview();
 }
 
 /* ---------------- Topbar ---------------- */
@@ -1181,6 +1187,16 @@ function applyTheme(){
 $('#dark-toggle').addEventListener('click', () => {
   appState.theme = appState.theme === 'dark' ? 'light' : 'dark';
   applyTheme(); scheduleSave();
+});
+
+/* ---------------- Brand color preview ---------------- */
+$('#brand-preview-toggle').addEventListener('click', () => {
+  const profile = getActive(); if (!profile) return;
+  const turningOn = !profile.previewTheme;
+  mutateProfile(prof => { prof.previewTheme = !prof.previewTheme; }, { skipUndo: true });
+  if (turningOn && !profile.colors.some(c=>c.role==='background') && !profile.colors.some(c=>c.role==='text')){
+    toast("Assign a Background and Text role to a color in the Colors tab to see this brand's theme");
+  }
 });
 
 /* ---------------- Shortcuts sheet ---------------- */
@@ -1301,6 +1317,44 @@ function tintShadeSteps(hex){
   return amounts.map(a => a>=0 ? mixHex(hex,'#ffffff',a) : mixHex(hex,'#000000',-a));
 }
 const ROLES = ['primary','secondary','accent','neutral','background','text'];
+function applyBrandPreview(){
+  const profile = getActive();
+  const content = $('#content');
+  const toggleBtn = $('#brand-preview-toggle');
+  if (!content) return;
+  const vars = ['--bg','--card','--text','--border','--muted','--accent','--accent-text'];
+  if (!profile || !profile.previewTheme){
+    vars.forEach(v => content.style.removeProperty(v));
+    content.classList.remove('brand-themed');
+    if (toggleBtn) toggleBtn.classList.remove('active');
+    return;
+  }
+  if (toggleBtn) toggleBtn.classList.add('active');
+  const bgHex = profile.colors.find(c=>c.role==='background')?.hex;
+  const textHex = profile.colors.find(c=>c.role==='text')?.hex;
+  const accentHex = (profile.colors.find(c=>c.role==='primary') || profile.colors.find(c=>c.role==='accent'))?.hex;
+  if (!bgHex && !textHex && !accentHex){
+    vars.forEach(v => content.style.removeProperty(v));
+    content.classList.remove('brand-themed');
+    return;
+  }
+  const bg = bgHex || '#FAF8F5';
+  const text = textHex || '#2B2B2B';
+  const accent = accentHex || text;
+  const isDarkBg = relLuminance(hexToRgb(bg)) < 0.4;
+  const card = mixHex(bg, isDarkBg ? '#ffffff' : '#000000', isDarkBg ? 0.08 : 0.04);
+  const border = mixHex(bg, isDarkBg ? '#ffffff' : '#000000', isDarkBg ? 0.18 : 0.12);
+  const muted = mixHex(text, bg, 0.45);
+  const accentText = relLuminance(hexToRgb(accent)) < 0.45 ? '#ffffff' : '#1a1a1a';
+  content.style.setProperty('--bg', bg);
+  content.style.setProperty('--card', card);
+  content.style.setProperty('--text', text);
+  content.style.setProperty('--border', border);
+  content.style.setProperty('--muted', muted);
+  content.style.setProperty('--accent', accent);
+  content.style.setProperty('--accent-text', accentText);
+  content.classList.add('brand-themed');
+}
 
 let colorsState = { selectedId: null, harmonyBaseId: null, harmonyKind: 'complementary', harmonyResults: [], hideFailingContrast: false };
 
